@@ -1,0 +1,8 @@
+# Firestore-only jobs (seed, events backfill, eval report): no models. Versions follow requirements.txt;
+# compiled into the hashed requirements-jobs.txt by scripts/lock_requirements.sh.
+-c requirements.txt
+google-auth
+requests
+PyYAML
+segtok
+anthropic

@@ -1,0 +1,4 @@
+# CPU-only torch from the PyTorch index, installed with --no-deps after requirements.txt (which holds
+# its dependencies). Exact version; bump it on purpose (see .github/dependabot.yml).
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu

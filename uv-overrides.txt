@@ -1,0 +1,3 @@
+# Overrides for scripts/lock_requirements.sh: torch (a dependency of flair) comes from the PyTorch CPU
+# index (requirements-torch.txt), so it and its CUDA dependencies stay out of the hashed locks.
+torch; sys_platform == "never"
