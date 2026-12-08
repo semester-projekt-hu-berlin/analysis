@@ -151,17 +151,21 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements*.txt
 
-      # dispatch inputs reach the shell as environment variables, never as interpolated script text
+      # dispatch inputs reach the shell as environment variables, never as interpolated script text.
+      # Hashed locks (scripts/lock_requirements.sh), then the pinned CPU-only torch without its deps
+      # (they are in the locks).
       - name: Install (CPU-only torch)
         env:
           NER: ${{ inputs.ner || 'bert' }}
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
-          # Flair and its ~60 dependencies only when its NER is asked for
-          if [ "$NER" = "flair" ]; then pip install -r requirements-flair.txt; fi
+          # Flair and its ~60 dependencies only when its NER is asked for (requirements-flair.txt is a superset)
+          lock=requirements.txt
+          if [ "$NER" = "flair" ]; then lock=requirements-flair.txt; fi
+          pip install --require-hashes --no-deps -r "$lock"
+          pip install --no-deps -r requirements-torch.txt
 
       # Model weights (also the fine-tuned sentiment model from its release, .hf-cache/meinungspuls) and
       # their ONNX exports (.hf-cache/onnx, written on the first run with a new key). A cache is

@@ -510,14 +510,16 @@ gold labels come from a single annotator per pair; the newer 566 from an automat
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-pip install -r requirements.txt -r requirements-dev.txt
+pip install --require-hashes --no-deps -r requirements.txt       # hashed lock (Linux, Python 3.12)
+pip install --require-hashes --no-deps -r requirements-dev.txt   # tests and lint
+pip install --no-deps -r requirements-torch.txt                  # pinned CPU-only torch
+# other platforms: pip install -r requirements.in -r requirements-dev.in -r requirements-torch.txt
 
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json   # or FIREBASE_SERVICE_ACCOUNT='{"type": ...}'
 
 python -m analysis seed                 # curated entities (+ Wikimedia images) and events
 python -m analysis run                  # analyze unanalyzed comments (≤ 20000), update aggregates
-python -m analysis run --ner flair      # Flair NER instead of BERT (pip install -r requirements-flair.txt first); --no-wikidata disables the fallback
+python -m analysis run --ner flair      # Flair NER instead of BERT (pip install --require-hashes --no-deps -r requirements-flair.txt first); --no-wikidata disables the fallback
 ANALYSIS_ONNX=1 python -m analysis run  # the same models through ONNX Runtime (as in CI), about 1.4-2x faster
 python -m analysis rescore              # re-run only the sentiment step, day by day (newest first), re-aggregate
 python -m analysis seed-requests        # seed accepted entity_requests (also done at the start of `run`)
@@ -849,8 +851,11 @@ The workflows need the organisation secret `FIREBASE_SERVICE_ACCOUNT` (only `ana
 never run for pull requests), or keyless auth (see below). Actions are pinned by commit SHA, checkouts keep no token (`persist-credentials:
 false`), dispatch inputs reach the shell only as environment variables, and Dependabot (`.github/dependabot.yml`)
 opens a grouped update PR per month for the actions and the pip dependencies, except the model stack (torch,
-transformers, onnx, onnxruntime, flair), which changes model outputs and is updated deliberately. `requirements.txt` pins
-exact versions (torch stays the current CPU wheel). The Hugging Face models are loaded at a pinned commit
+transformers, onnx, onnxruntime, flair), which changes model outputs and is updated deliberately. Every workflow installs
+from hashed locks with `pip install --require-hashes --no-deps`: `requirements.txt` (analysis), `requirements-flair.txt`,
+`requirements-jobs.txt` (seed, events, eval report) and `requirements-dev.txt` (CI), compiled from the `*.in` files by
+`scripts/lock_requirements.sh` (`uv pip compile --generate-hashes`; run it after changing a `.in` file). torch is
+pinned in `requirements-torch.txt` (CPU index, installed with `--no-deps`; its dependencies are in the locks). The Hugging Face models are loaded at a pinned commit
 (`REVISIONS` in `analysis/ner.py` and `analysis/sentiment.py`, `baseRevision` in `data/sentiment_ft.json`), so a
 change on the Hub cannot reach the runs unnoticed; when changing one, also bump the model cache key in
 `analyze.yml`. The BERT NER repo has moved to `schwimmbeck/bert-base-german-cased-fine-tuned-ner`; the Hub

@@ -61,12 +61,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements*.txt
 
       - name: Install (CPU-only torch)
         run: |
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -r requirements.txt
+          pip install --require-hashes --no-deps -r requirements.txt
+          pip install --no-deps -r requirements-torch.txt
 
       # the base NLI model from the analysis run's model cache (restore only, the key stays theirs)
       - name: Restore models (Hugging Face)
@@ -107,7 +108,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - run: pip install google-auth requests PyYAML segtok
+      - run: pip install --require-hashes --no-deps -r requirements-jobs.txt
 
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:

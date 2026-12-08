@@ -65,7 +65,7 @@ jobs:
           python-version: "3.12"
 
       # no models needed: only the Firestore client and the Anthropic SDK
-      - run: pip install google-auth requests PyYAML anthropic
+      - run: pip install --require-hashes --no-deps -r requirements-jobs.txt
 
       # dispatch inputs reach the shell as environment variables, never as interpolated script text
       - name: Events
