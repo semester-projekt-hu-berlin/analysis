@@ -1,0 +1,4 @@
+# Only for `--ner flair` (the default NER is the BERT model in requirements.txt): the whole analysis
+# environment plus Flair, compiled into the hashed requirements-flair.txt by scripts/lock_requirements.sh.
+-r requirements.in
+flair==0.15.1
