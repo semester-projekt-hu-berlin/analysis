@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches-ignore: ["dependabot/**"] # their pull request runs CI already
+    branches: [main] # other branches run CI through their pull request (no duplicate run per push)
     paths-ignore: ["**.md"]
   pull_request:
     paths-ignore: ["**.md"]

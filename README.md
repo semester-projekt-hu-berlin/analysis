@@ -557,7 +557,7 @@ Re-analysing everything with a new model version: set `analyzed = false` on the 
 
 ## Dependency audit
 
-The `audit` job in `.github/workflows/ci.yml` runs `pip-audit --disable-pip --require-hashes -r requirements.txt` against the hashed runtime lock on every pull request and push, and weekly (Mondays 06:23 UTC). pip-audit is pinned in the workflow only (`pipx run --spec pip-audit==2.10.1`), not in the project's dependencies, and the job holds no secrets. It is a job of its own: a failing advisory fails `audit`, not the `test` job, so tests still report; the weekly run catches advisories published after a merge (it runs only the audit). Fix by bumping the pin in the lock.
+The `audit` job in `.github/workflows/ci.yml` runs `pip-audit --disable-pip --require-hashes -r requirements.txt` against the hashed runtime lock on every pull request and push to `main`, and weekly (Mondays 06:23 UTC). pip-audit is pinned in the workflow only (`pipx run --spec pip-audit==2.10.1`), not in the project's dependencies, and the job holds no secrets. It is a job of its own: a failing advisory fails `audit`, not the `test` job, so tests still report; the weekly run catches advisories published after a merge (it runs only the audit). Fix by bumping the pin in the lock.
 
 Known exception: the advisories of transformers 4.57.6 (PYSEC-2025-217, PYSEC-2026-2288, -2289, -2290, -3929, -4174) are ignored by ID in the workflow. Their fixes need transformers 5, which flair 0.15.1 does not allow (`transformers<5`), and the model stack changes model outputs, so it is updated on purpose with the ONNX parity check and the evaluation in `eval/` (see Dependabot above), not by CI. Any other advisory, also a new one for transformers, still fails the job. Remove the IDs when transformers is upgraded.
 
@@ -867,7 +867,7 @@ Tests: `tests/test_timebudget.py`.
 | `analyze.yml` | twice a day at 05:30 and 17:30 UTC (`30 5,17 * * *`), about an hour after the crawler (`17 4,16 * * *`), + manual | `python -m analysis run` over the half-day backlog, newest first (about 4k comments; `--limit 9000`, timeout 150 min with a soft time budget of 135 min, one aggregation at the end); CPU-only torch, ONNX Runtime (`ANALYSIS_ONNX=1`), pip cache, model cache (Hugging Face weights and their ONNX exports), Wikidata lookup cache; `concurrency: analysis` prevents overlapping runs |
 | `seed.yml` | push to `data/*.yaml` + manual | `python -m analysis seed` |
 | `events.yml` | manual (`since`, `until`, `dry_run`) | `python -m analysis events`: backfill of automatic events |
-| `ci.yml` | push / PR (not for changes to Markdown files only; a newer push cancels the running check) | ruff + pytest (fake models, no torch needed) |
+| `ci.yml` | push to `main` / PR (not for changes to Markdown files only; a newer push cancels the running check) | ruff + pytest (fake models, no torch needed) |
 
 The Firestore workflows (`analyze.yml`, `seed.yml`, `events.yml`, `eval-context.yml`, none of which run for pull
 requests) authenticate only keylessly (see below); no long-lived service-account key is stored in GitHub.
