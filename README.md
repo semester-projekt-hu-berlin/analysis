@@ -541,7 +541,7 @@ Re-analysing everything with a new model version: set `analyzed = false` on the 
 
 ## Dependency audit
 
-The `audit` job in `.github/workflows/ci.yml` runs `pip-audit --disable-pip --require-hashes -r requirements.txt` against the hashed runtime lock on every pull request and push, and weekly (Mondays 06:23 UTC). pip-audit is pinned in the workflow only, not in the project's dependencies. It is a job of its own: a failing advisory fails `audit`, not the `test` job, so tests still report; the weekly run catches advisories published after a merge (it runs only the audit). Fix by bumping the pin in the lock.
+The `audit` job in `.github/workflows/ci.yml` runs `pip-audit --disable-pip --require-hashes -r requirements.txt` against the hashed runtime lock on every pull request and push, and weekly (Mondays 06:23 UTC). pip-audit is pinned in the workflow only (`pipx run --spec pip-audit==2.10.1`), not in the project's dependencies, and the job holds no secrets. It is a job of its own: a failing advisory fails `audit`, not the `test` job, so tests still report; the weekly run catches advisories published after a merge (it runs only the audit). Fix by bumping the pin in the lock.
 
 ## Rollout of the generated entities (23 Oct 2026)
 
