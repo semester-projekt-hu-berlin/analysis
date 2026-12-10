@@ -179,11 +179,14 @@ jobs:
           key: models-v5-bert-ner-mdeberta-nli-news-sentiment-ft3-onnx1
           restore-keys: models-
 
-      - name: Cache Wikidata lookups
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      # Wikidata lookups (.cache/wikidata.json) are keyed by their content hash: restore the newest entry
+      # here, save a new one after the run only when the content changed (see "Save Wikidata lookups").
+      - name: Restore Wikidata lookups
+        id: wikidata-cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: .cache
-          key: wikidata-${{ github.run_id }}
+          key: wikidata-latest # never saved: always falls back to the newest wikidata-<hash> entry
           restore-keys: wikidata-
 
       # the run ends with the automatic events of yesterday and today (README, "Automatic events"),
@@ -199,3 +202,10 @@ jobs:
       - name: Reaggregate
         if: ${{ inputs.reaggregate }}
         run: python -m analysis reaggregate
+
+      - name: Save Wikidata lookups
+        if: hashFiles('.cache/**') != '' && steps.wikidata-cache.outputs.cache-matched-key != format('wikidata-{0}', hashFiles('.cache/**'))
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: .cache
+          key: wikidata-${{ hashFiles('.cache/**') }}
