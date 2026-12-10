@@ -543,6 +543,8 @@ Re-analysing everything with a new model version: set `analyzed = false` on the 
 
 The `audit` job in `.github/workflows/ci.yml` runs `pip-audit --disable-pip --require-hashes -r requirements.txt` against the hashed runtime lock on every pull request and push, and weekly (Mondays 06:23 UTC). pip-audit is pinned in the workflow only (`pipx run --spec pip-audit==2.10.1`), not in the project's dependencies, and the job holds no secrets. It is a job of its own: a failing advisory fails `audit`, not the `test` job, so tests still report; the weekly run catches advisories published after a merge (it runs only the audit). Fix by bumping the pin in the lock.
 
+Known exception: the advisories of transformers 4.57.6 (PYSEC-2025-217, PYSEC-2026-2288, -2289, -2290, -3929, -4174) are ignored by ID in the workflow. Their fixes need transformers 5, which flair 0.15.1 does not allow (`transformers<5`), and the model stack changes model outputs, so it is updated on purpose with the ONNX parity check and the evaluation in `eval/` (see Dependabot above), not by CI. Any other advisory, also a new one for transformers, still fails the job. Remove the IDs when transformers is upgraded.
+
 ## Rollout of the generated entities (23 Oct 2026)
 
 1. `seed` wrote the 1,750 new entities (1,650 of all 2,130 have a portrait or logo).
