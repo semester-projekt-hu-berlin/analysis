@@ -171,13 +171,16 @@ def test_relink_reads_only_candidates_of_indexed_days(fs, monkeypatch):
     )
     # days before the index: every comment is read; after: the 8 that contain the alias, not the 30 others
     assert reads["comments"] == past + 8
-    assert reads["comment_index"] == sum(
+    n_index = sum(
         1
         for p in fs.docs
         if p.startswith("comment_index/f") is False
         and p[:14] == "comment_index/"
         and fs.docs[p]["day"] >= fs.docs["meta/analysis"]["indexSince"]
     )
+    # +1 when the last page is full: the closing empty query is billed as one read. How many
+    # index documents there are depends on the time of day the test runs (day boundaries).
+    assert n_index <= reads["comment_index"] <= n_index + 1
     assert out["scanned"] == sum(1 for p in fs.docs if p.startswith("comments/"))
     assert "relink" not in fs.docs["meta/analysis"].get("jobs", {})
 

@@ -869,9 +869,8 @@ Tests: `tests/test_timebudget.py`.
 | `events.yml` | manual (`since`, `until`, `dry_run`) | `python -m analysis events`: backfill of automatic events |
 | `ci.yml` | push to `main` / PR (not for changes to Markdown files only; a newer push cancels the running check) | ruff + pytest (fake models, no torch needed) |
 
-The Firestore workflows (`analyze.yml`, `seed.yml`, `events.yml`, `eval-context.yml`, none of which run for pull
-requests) authenticate only keylessly (see below); no long-lived service-account key is stored in GitHub.
-`eval-context.yml` also needs the repository secret `EVAL_KEY` (see below). Actions are pinned by commit SHA, checkouts keep no token (`persist-credentials:
+The workflows need the organisation secret `FIREBASE_SERVICE_ACCOUNT` (only `analyze.yml` and `seed.yml`, which
+never run for pull requests), or keyless auth (see below). Actions are pinned by commit SHA, checkouts keep no token (`persist-credentials:
 false`), dispatch inputs reach the shell only as environment variables, and Dependabot (`.github/dependabot.yml`)
 opens a grouped update PR per month for the actions and the pip dependencies, except the model stack (torch,
 transformers, onnx, onnxruntime, flair), which changes model outputs and is updated deliberately. Every workflow installs
@@ -892,13 +891,14 @@ API (`GET /internal/cron/dispatch/analyze`, see `deploy/setup-gcp.sh` in the `ap
 (`actions: read`) skips a scheduled run when a successful or still queued/running analysis was created since one
 hour before its slot, and drops duplicate cron deliveries (another run within 3 h). Manual runs are never skipped.
 
-## Keyless auth
+## Keyless auth (optional)
 
-The Firestore workflows authenticate without a long-lived JSON key: GitHub's OIDC token is exchanged through
-Workload Identity Federation for a short-lived token of a service account that may only use Firestore. They
-require the repository variables `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` and fail without them; there is no
-fallback to a key secret. `google-github-actions/auth` writes an `external_account` credentials file
-(`GOOGLE_APPLICATION_CREDENTIALS`, read by `load_credentials()` in `analysis/firestore.py`). One-time setup
+`analyze.yml` and `seed.yml` can authenticate without the long-lived JSON key: GitHub's OIDC token is exchanged
+through Workload Identity Federation for a short-lived token of a service account that may only use Firestore.
+Until the repository variables `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` are set, nothing changes (the auth step
+is skipped, the secret `FIREBASE_SERVICE_ACCOUNT` is used). Once both are set, the jobs run
+`google-github-actions/auth`, which writes an `external_account` credentials file (`GOOGLE_APPLICATION_CREDENTIALS`,
+read by `load_credentials()` in `analysis/firestore.py`), and the secret is no longer passed. One-time setup
 (project owner; the pool and provider are shared with the crawler repo, create them once, see its README):
 
 ```bash
@@ -927,16 +927,7 @@ gh variable set GCP_WIF_PROVIDER -R semester-projekt-hu-berlin/analysis \
 gh variable set GCP_SERVICE_ACCOUNT -R semester-projekt-hu-berlin/analysis --body analysis-gha@$PROJECT.iam.gserviceaccount.com
 ```
 
-Then dispatch one analysis (e.g. `limit=100`) and check that it writes, and delete the old key secret
-(`gh secret delete FIREBASE_SERVICE_ACCOUNT -R semester-projekt-hu-berlin/analysis`, or remove the repository from
-the organisation secret's access list) and the key itself in GCP.
-
-`eval-context.yml` encrypts the fold results passed between its jobs with its own random secret, unrelated to any
-cloud credential:
-
-```bash
-openssl rand -base64 48 | gh secret set EVAL_KEY -R semester-projekt-hu-berlin/analysis
-```
+Then dispatch one analysis (e.g. `limit=100`) and check that it writes. To go back, delete the two variables.
 
 ## Automatic events
 
