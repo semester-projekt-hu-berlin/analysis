@@ -12,7 +12,7 @@ the premise (the hypothesis and everything else stay the same):
 Privacy: this repository is public, and so are its workflow logs and artifacts. Comment texts and
 headlines are read from Firestore into memory only and never written to disk, printed or
 uploaded; nothing per pair is printed. The only thing that leaves a fold job is its out-of-fold
-labels and scores (no text), encrypted with a key derived from the Firestore secret, so the
+labels and scores (no text), encrypted with a key derived from the secret EVAL_KEY, so the
 report job can pool the folds; the artifact cannot be read without the secret and expires
 after a day. The report prints aggregates only.
 
@@ -78,7 +78,7 @@ def _fernet():
 
     secret = os.environ.get("EVAL_KEY_MATERIAL", "")
     if len(secret) < 32:
-        raise SystemExit("EVAL_KEY_MATERIAL (the Firestore secret) is needed to encrypt the fold results")
+        raise SystemExit("EVAL_KEY_MATERIAL (the secret EVAL_KEY) is needed to encrypt the fold results")
     key = hashlib.sha256(KEY_INFO + b"\0" + secret.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 
