@@ -62,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
     tb.add_argument("--days", type=int, default=7)
     tb.add_argument("--ner", choices=["flair", "bert", "none"], default=os.environ.get("ANALYSIS_NER", "bert"))
     tb.add_argument("--queue", action="store_true", help="only register the job; `run` continues it")
+    eb = sub.add_parser("expiry-backfill", help="set expiresAt = publishedAt + 90 days on comments without it")
+    eb.add_argument("--queue", action="store_true", help="only register the job; `run` continues it")
     ev = sub.add_parser("events", help="detect automatic events for a range of days (backfill)")
     ev.add_argument("--since", type=_day, help="first day (YYYY-MM-DD); default: yesterday")
     ev.add_argument("--until", type=_day, help="last day (YYYY-MM-DD); default: today")
@@ -138,6 +140,10 @@ def main(argv: list[str] | None = None) -> int:
             out = queue_job(fs, "topics", {"days": args.days})
         else:
             out = topics_backfill(fs, days=args.days, ner_backend=args.ner)
+    elif args.cmd == "expiry-backfill":
+        from .pipeline import expiry_backfill, queue_job
+
+        out = queue_job(fs, "expiry", {}) if args.queue else expiry_backfill(fs)
     elif args.cmd == "events":
         from datetime import date, timedelta
 

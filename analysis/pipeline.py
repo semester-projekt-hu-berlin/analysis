@@ -970,7 +970,7 @@ def refresh_rolling(
 
 JOB_AGG_PAIRS = 400  # long jobs aggregate their (entity, day) pairs in steps of this size
 # order matters: prune and relink need the entities that a queued seed creates
-JOB_NAMES = ("seed", "prune", "relink", "rescore", "topics", "reaggregate_since", "reaggregate")
+JOB_NAMES = ("seed", "prune", "relink", "rescore", "topics", "reaggregate_since", "reaggregate", "expiry")
 
 
 def _jobs(fs: Firestore) -> dict:
@@ -1039,7 +1039,7 @@ def continue_jobs(
             out[name] = "waiting for time"
             continue
         log.info("continuing unfinished job %s", name)
-        if entity_docs is None and name not in ("seed", "reaggregate"):
+        if entity_docs is None and name not in ("seed", "reaggregate", "expiry"):
             entity_docs = _entity_docs(fs, None)  # once for all jobs of this run
         if name == "seed":
             res = seed(fs, with_images=True, budget=budget)
@@ -1086,6 +1086,8 @@ def continue_jobs(
             )
         elif name == "reaggregate_since":
             out[name] = reaggregate_since(fs, job["since"], budget=budget, entity_docs=entity_docs)
+        elif name == "expiry":
+            out[name] = expiry_backfill(fs, budget=budget, leave_for_runs=True)
         else:
             out[name] = reaggregate(fs, budget=budget)
     return out
@@ -1325,6 +1327,74 @@ def _topics_backfill(fs, budget, days, ner_backend, entity_docs=None, leave_for_
         "next": job["next"],
         "mentions": job["mentions"],
         "comments": job["comments"],
+        "written": job["written"],
+        "seconds": round(time.time() - t0, 1),
+        "done": done,
+        "stopped": stopped,
+    }
+
+
+COMMENT_TTL = timedelta(days=90)  # comments.expiresAt = publishedAt + 90 days (SCHEMA.md, TTL policy)
+EXPIRY_PAGE = 500  # comments per page of the expiresAt backfill (1 cursor save per page)
+
+
+def expiry_backfill(
+    fs: Firestore, budget: Budget | None = None, page: int = EXPIRY_PAGE, leave_for_runs: bool = False
+) -> dict:
+    """Set `expiresAt = publishedAt + 90 days` on comments stored before the crawler wrote it, so
+    the Firestore TTL policy also deletes the old backlog.
+
+    Scans `comments` by document id in pages (only `publishedAt` and `expiresAt` are read) and
+    writes `expiresAt` alone (field mask, the comment must exist) where it is missing; comments
+    that have it or have no `publishedAt` are skipped, so a repeated scan writes nothing. Cost:
+    1 read per comment, 1 write per comment without `expiresAt`, 1 write per page for the cursor.
+    Resumable (meta/analysis.jobs.expiry: cursor = last comment id); stops at the daily budget.
+    """
+    return _budgeted(fs, budget, _expiry_backfill, page, leave_for_runs)
+
+
+def _expiry_backfill(fs, budget, page, leave_for_runs=False) -> dict:
+    t0 = time.time()
+    stored = _jobs(fs).get("expiry")
+    job = {"cursor": "", "scanned": 0, "written": 0, "startedAt": now(), **(stored or {})}
+    keep_w, keep_r = _keep_for_later_runs(budget) if leave_for_runs else (0, 0)
+    tb = timebudget.get()
+    done, stopped = False, None
+    while True:
+        if not budget.allows(writes=page + 1 + keep_w, reads=page + keep_r):
+            stopped = f"daily Firestore budget reached after {job['scanned']} comments"
+            break
+        if tb.reached("expiry backfill"):
+            stopped = f"time budget reached after {job['scanned']} comments"
+            break
+        docs = list(
+            fs.query(
+                "comments",
+                limit=page,
+                select=["publishedAt", "expiresAt"],
+                start_after=[job["cursor"]] if job["cursor"] else None,
+            )
+        )
+        writes = [
+            Write(d.path, {"expiresAt": d.data["publishedAt"] + COMMENT_TTL}, mask=["expiresAt"], exists=True)
+            for d in docs
+            if "expiresAt" not in d.data and isinstance(d.data.get("publishedAt"), datetime)
+        ]
+        fs.commit(writes)
+        job["scanned"] += len(docs)
+        job["written"] += len(writes)
+        if len(docs) < page:
+            done = True
+            break
+        job["cursor"] = docs[-1].id
+        _save_job(fs, "expiry", job)
+        stored = job
+    if stopped:
+        log.warning("expiry backfill: %s; continuing on the next run", stopped)
+    if done and stored:
+        _save_job(fs, "expiry", None)
+    return {
+        "scanned": job["scanned"],
         "written": job["written"],
         "seconds": round(time.time() - t0, 1),
         "done": done,
