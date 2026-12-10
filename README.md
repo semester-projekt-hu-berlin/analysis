@@ -394,6 +394,21 @@ Cursor: `meta/analysis.jobs.topics` (order, entity, day). Cost, estimated from t
 topics after the first run. The 7 days before (`prev`) are not backfilled (`--days 14` would).
 A workflow input is not needed: the job is queued by the first run and continued by every run.
 
+## Comment expiry backfill
+
+Comments expire through the Firestore TTL policy on `comments.expiresAt` (`publishedAt` + 90 days,
+SCHEMA.md). Comments stored before the crawler wrote the field have none and would never be
+deleted. `python -m analysis expiry-backfill` runs the backfill now; `--queue` only registers the
+job `expiry`, which every `run` then continues last, within the budget it leaves for the later runs
+of the day. It scans `comments` by document id in pages of 500, reading only `publishedAt` and
+`expiresAt`, and writes `expiresAt` alone (field mask `['expiresAt']`, the comment must exist) where
+it is missing. Comments that already have it, or have no `publishedAt`, are skipped, so a second
+scan writes nothing. Cursor: `meta/analysis.jobs.expiry` (last comment id), saved after every page.
+
+**Cost:** 1 read per comment scanned, 1 write per comment without `expiresAt`, plus 1 write per
+page for the cursor. A backlog of N old comments costs about N reads and N writes. With the analysis
+share of 30k writes a day, the job stops at the budget and the next call or `run` continues it.
+
 ## Privacy rules
 
 * Only entities from the curated seed list or Wikidata items that pass the public-figure
@@ -527,6 +542,7 @@ python -m analysis relink --days 14     # add mentions of new (generated) entiti
 python -m analysis prune --ids-file ids.txt --add rewe   # re-check mentions of these entities after an alias change
 python -m analysis prune --queue --ids meta-platforms --add facebook   # same, continued by `run` within the budget
 python -m analysis topics-backfill      # topic words for mentions of the last 7 days (also continued by `run`)
+python -m analysis expiry-backfill [--queue]   # expiresAt = publishedAt + 90 days on old comments (see "Comment expiry backfill")
 python -m analysis reaggregate --since 2026-10-20   # recompute only pairs from that day on (cheap)
 python -m analysis events --since 2026-10-20 --dry-run   # automatic events for a range (see "Automatic events")
 python -m analysis reaggregate          # full rebuild from all mentions (full scan, use rarely)
@@ -791,7 +807,7 @@ To keep the project under about €3.70 a month, every command follows the share
 * **End:** the run's reads and writes go into `meta/budget` in 1 write: an atomic increment on
   the same day, or a reset for a new day (guarded by an `updateTime` precondition and retried,
   so the crawler and the API never overwrite each other).
-* **One-off jobs** (`relink`, `rescore`, `topics-backfill`, `reaggregate [--since]`) check the budget before each
+* **One-off jobs** (`relink`, `rescore`, `topics-backfill`, `expiry-backfill`, `reaggregate [--since]`) check the budget before each
   step (a page of comments, a batch, a group of entities). When it runs out they aggregate what
   they did and keep a cursor in `meta/analysis.jobs.<name>`. The next call continues from
   there, and so does the regular `run` once its own backlog is done. A 14-day relink can
@@ -806,7 +822,7 @@ To keep the project under about €3.70 a month, every command follows the share
     from `meta-platforms` to `facebook`): their mentions are re-checked and the new owner takes
     them over (`prune --ids meta-platforms --add facebook`, but within the budget).
 
-  `run` continues the jobs in the order seed → prune → relink → rescore → topics → reaggregate.
+  `run` continues the jobs in the order seed → prune → relink → rescore → topics → reaggregate → expiry.
 * **Rescore after a model change.** `run` records the model that scores new mentions in
   `meta/analysis.sentiment`; when it differs from the recorded one (first time: `sent-cal@2`), it
   queues a `rescore`. The job works day by day, newest first: it reads the mentions of one day
