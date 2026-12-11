@@ -35,6 +35,6 @@ def test_wikidata_cache_is_saved_only_when_its_hash_changed():
 
 def test_model_cache_is_unchanged():
     models = by_name("Cache models (Hugging Face, ONNX exports, Flair)")
-    assert models["uses"] == "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830"
+    assert models["uses"] == "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
     assert models["with"]["key"] == "models-v5-bert-ner-mdeberta-nli-news-sentiment-ft3-onnx1"
     assert models["with"]["restore-keys"] == "models-"
