@@ -4,14 +4,14 @@
 # model runtimes it is told to ignore in .github/dependabot.yml.
 transformers==4.57.6
 sentencepiece==0.2.3  # tokenizer of the NLI model
-protobuf==7.36.2
+protobuf==7.37.0
 segtok==1.5.11  # sentence splitting
 onnxruntime==1.32.0  # optional: the same models through ONNX Runtime (analysis/onnx_backend.py)
 onnx==1.23.2  # export of the models for ONNX Runtime
-google-auth==2.62.0
+google-auth==2.63.5
 requests==2.34.2
 PyYAML==6.0.4
-anthropic==2.14.0  # event explanations (analysis/events.py)
+anthropic==2.20.0  # event explanations (analysis/events.py)
 # Dependencies of the CPU-only torch, which is installed from the PyTorch index
 # (requirements-torch.txt) and left out of the lock (uv-overrides.txt).
 filelock
