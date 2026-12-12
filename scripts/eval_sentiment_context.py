@@ -78,7 +78,7 @@ def _fernet():
 
     secret = os.environ.get("EVAL_KEY_MATERIAL", "")
     if len(secret) < 32:
-        raise SystemExit("EVAL_KEY_MATERIAL (the Firestore secret) is needed to encrypt the fold results")
+        raise SystemExit("EVAL_KEY_MATERIAL (the secret EVAL_ARTIFACT_KEY) is needed to encrypt the fold results")
     key = hashlib.sha256(KEY_INFO + b"\0" + secret.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 

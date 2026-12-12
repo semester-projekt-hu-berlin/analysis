@@ -5,7 +5,9 @@ name: Eval sentiment with headline context
 # labelled comments and their headlines from Firestore into memory (about 1,400 reads per fold
 # job, recorded in meta/budget) and writes nothing to Firestore but that record. The repository is
 # public: the logs and the summary hold aggregate metrics only; the per-pair results passed from
-# the fold jobs to the report job are encrypted with a key derived from the Firestore secret.
+# the fold jobs to the report job are encrypted with a key derived from the secret EVAL_ARTIFACT_KEY.
+# Firestore is reached only through keyless auth (repository variables GCP_WIF_PROVIDER and
+# GCP_SERVICE_ACCOUNT, see the README); the service-account JSON key is not used here.
 on:
   workflow_dispatch:
     inputs:
@@ -30,11 +32,10 @@ jobs:
         fold: [0, 1, 2, 3, 4]
     permissions:
       contents: read
-      id-token: write # GitHub OIDC token, only used for keyless auth (see analyze.yml and the README)
+      id-token: write # GitHub OIDC token for keyless auth (see the README)
     env:
-      FIREBASE_SERVICE_ACCOUNT: ${{ (vars.GCP_WIF_PROVIDER == '' || vars.GCP_SERVICE_ACCOUNT == '') && secrets.FIREBASE_SERVICE_ACCOUNT || '' }}
-      # key material for the encrypted fold results (also when keyless auth is used for Firestore)
-      EVAL_KEY_MATERIAL: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      # key material for the encrypted fold results (its own random secret, not a cloud credential)
+      EVAL_KEY_MATERIAL: ${{ secrets.EVAL_ARTIFACT_KEY }}
       HF_HOME: ${{ github.workspace }}/.hf-cache
       TOKENIZERS_PARALLELISM: "false"
       PYTHONUNBUFFERED: "1"
@@ -43,19 +44,25 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check keyless auth and artifact key
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          WIF_SERVICE_ACCOUNT: ${{ vars.GCP_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$WIF_PROVIDER" ] || [ -z "$WIF_SERVICE_ACCOUNT" ]; then
+            echo "::error::Set the repository variables GCP_WIF_PROVIDER and GCP_SERVICE_ACCOUNT (README, Keyless auth)."
+            exit 1
+          fi
+          if [ -z "$EVAL_KEY_MATERIAL" ]; then
+            echo "::error::Secret EVAL_ARTIFACT_KEY is not available to this repository."
+            exit 1
+          fi
+
       - name: Authenticate to Google Cloud (Workload Identity Federation)
-        if: vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-
-      - name: Check secret
-        run: |
-          if [ -z "$EVAL_KEY_MATERIAL" ]; then
-            echo "::error::Secret FIREBASE_SERVICE_ACCOUNT is not available to this repository."
-            exit 1
-          fi
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -97,7 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      EVAL_KEY_MATERIAL: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      EVAL_KEY_MATERIAL: ${{ secrets.EVAL_ARTIFACT_KEY }}
       PYTHONUNBUFFERED: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
