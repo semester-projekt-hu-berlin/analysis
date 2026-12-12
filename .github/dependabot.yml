@@ -21,6 +21,7 @@ updates:
     # these change the model outputs, which CI (fake models) cannot see: update them on purpose,
     # with the parity check of analysis/onnx_backend.py and the evaluation in eval/
     ignore:
+      # held at 4.57.6 by flair; its audit ignores expire, see .github/audit-ignores.toml
       - dependency-name: transformers
       - dependency-name: torch
       - dependency-name: onnx
