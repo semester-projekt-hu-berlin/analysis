@@ -870,7 +870,9 @@ Tests: `tests/test_timebudget.py`.
 | `ci.yml` | push to `main` / PR (not for changes to Markdown files only; a newer push cancels the running check) | ruff + pytest (fake models, no torch needed) |
 
 The workflows need the organisation secret `FIREBASE_SERVICE_ACCOUNT` (only `analyze.yml` and `seed.yml`, which
-never run for pull requests), or keyless auth (see below). Actions are pinned by commit SHA, checkouts keep no token (`persist-credentials:
+never run for pull requests), or keyless auth (see below). `eval-context.yml` uses keyless auth only and needs the
+repository secret `EVAL_ARTIFACT_KEY` (random, at least 32 characters, e.g. `openssl rand -base64 48`), from which the
+key for its encrypted fold results is derived. Actions are pinned by commit SHA, checkouts keep no token (`persist-credentials:
 false`), dispatch inputs reach the shell only as environment variables, and Dependabot (`.github/dependabot.yml`)
 opens a grouped update PR per month for the actions and the pip dependencies, except the model stack (torch,
 transformers, onnx, onnxruntime, flair), which changes model outputs and is updated deliberately. Every workflow installs
