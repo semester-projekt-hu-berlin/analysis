@@ -527,8 +527,8 @@ gold labels come from a single annotator per pair; the newer 566 from an automat
 python -m venv .venv && . .venv/bin/activate
 pip install --require-hashes --no-deps -r requirements.txt       # hashed lock (Linux, Python 3.12)
 pip install --require-hashes --no-deps -r requirements-dev.txt   # tests and lint
-pip install --no-deps -r requirements-torch.txt                  # pinned CPU-only torch
-# other platforms: pip install -r requirements.in -r requirements-dev.in -r requirements-torch.txt
+pip install --require-hashes --no-deps -r requirements-torch.txt # pinned, hashed CPU-only torch
+# other platforms: pip install -r requirements.in -r requirements-dev.in -r requirements-torch.in
 
 export GOOGLE_APPLICATION_CREDENTIALS=/path/to/sa.json   # or FIREBASE_SERVICE_ACCOUNT='{"type": ...}'
 
@@ -875,9 +875,9 @@ false`), dispatch inputs reach the shell only as environment variables, and Depe
 opens a grouped update PR per month for the actions and the pip dependencies, except the model stack (torch,
 transformers, onnx, onnxruntime, flair), which changes model outputs and is updated deliberately. Every workflow installs
 from hashed locks with `pip install --require-hashes --no-deps`: `requirements.txt` (analysis), `requirements-flair.txt`,
-`requirements-jobs.txt` (seed, events, eval report) and `requirements-dev.txt` (CI), compiled from the `*.in` files by
+`requirements-jobs.txt` (seed, events, eval report), `requirements-dev.txt` (CI) and `requirements-torch.txt`, compiled from the `*.in` files by
 `scripts/lock_requirements.sh` (`uv pip compile --generate-hashes`; run it after changing a `.in` file). torch is
-pinned in `requirements-torch.txt` (CPU index, installed with `--no-deps`; its dependencies are in the locks). The Hugging Face models are loaded at a pinned commit
+pinned in `requirements-torch.in` (CPU index, locked alone with `--no-deps`; its dependencies are in the other locks). The Hugging Face models are loaded at a pinned commit
 (`REVISIONS` in `analysis/ner.py` and `analysis/sentiment.py`, `baseRevision` in `data/sentiment_ft.json`), so a
 change on the Hub cannot reach the runs unnoticed; when changing one, also bump the model cache key in
 `analyze.yml`. The BERT NER repo has moved to `schwimmbeck/bert-base-german-cased-fine-tuned-ner`; the Hub
