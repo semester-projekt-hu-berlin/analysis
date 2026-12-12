@@ -51,10 +51,9 @@ jobs:
         with:
           python-version: "3.12"
       # pipx runs the pinned tool in a throwaway venv, outside the job's Python (this job holds no secrets).
-      # Known exception: transformers 4.57.6 is held on purpose (model stack, see README "Dependency audit");
-      # its fixes need transformers 5, which flair 0.15.1 does not allow. Only these IDs are ignored.
-      - run: >-
-          pipx run --python python3 --spec pip-audit==2.10.1 pip-audit --disable-pip --require-hashes
-          -r requirements.txt --progress-spinner off
-          --ignore-vuln PYSEC-2025-217 --ignore-vuln PYSEC-2026-2288 --ignore-vuln PYSEC-2026-2289
-          --ignore-vuln PYSEC-2026-2290 --ignore-vuln PYSEC-2026-3929 --ignore-vuln PYSEC-2026-4174
+      # Ignored advisories live in .github/audit-ignores.toml, each with a reachability review and an
+      # expiry; scripts/audit_ignores.py drops expired or outdated entries, so they fail the audit again.
+      - run: |
+          ignores=$(python3 scripts/audit_ignores.py)
+          pipx run --python python3 --spec pip-audit==2.10.1 pip-audit --disable-pip --require-hashes \
+            -r requirements.txt --progress-spinner off $ignores
