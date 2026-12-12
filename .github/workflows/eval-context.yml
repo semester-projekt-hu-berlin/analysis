@@ -67,7 +67,7 @@ jobs:
       - name: Install (CPU-only torch)
         run: |
           pip install --require-hashes --no-deps -r requirements.txt
-          pip install --no-deps -r requirements-torch.txt
+          pip install --require-hashes --no-deps -r requirements-torch.txt
 
       # the base NLI model from the analysis run's model cache (restore only, the key stays theirs)
       - name: Restore models (Hugging Face)

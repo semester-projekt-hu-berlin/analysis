@@ -4,7 +4,13 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOCKS = ["requirements.txt", "requirements-flair.txt", "requirements-jobs.txt", "requirements-dev.txt"]
+LOCKS = [
+    "requirements.txt",
+    "requirements-flair.txt",
+    "requirements-jobs.txt",
+    "requirements-dev.txt",
+    "requirements-torch.txt",
+]
 
 
 def pip_installs() -> list[tuple[str, str]]:
@@ -21,8 +27,6 @@ def test_workflows_install_only_from_hashed_locks():
     assert installs
     for wf, line in installs:
         cmd = line.removeprefix("- run:").strip()
-        if cmd == "pip install --no-deps -r requirements-torch.txt":
-            continue
         lock = r'("\$lock"|requirements[\w-]*\.txt)'
         assert re.fullmatch(r"pip install --require-hashes --no-deps -r " + lock, cmd), (wf, line)
 
@@ -30,6 +34,7 @@ def test_workflows_install_only_from_hashed_locks():
 def test_locks_pin_and_hash_every_package():
     for name in LOCKS:
         text = (ROOT / name).read_text()
+        text = re.sub(r"(?m)^--index-url \S+\n", "", text)
         reqs = re.split(r"\n(?=[A-Za-z])", "\n" + re.sub(r"(?m)^\s*#.*\n", "", text))
         reqs = [r for r in reqs if r.strip()]
         assert reqs, name
@@ -40,6 +45,12 @@ def test_locks_pin_and_hash_every_package():
 
 
 def test_torch_is_pinned_to_the_cpu_index():
-    lines = [ln for ln in (ROOT / "requirements-torch.txt").read_text().splitlines() if ln and not ln.startswith("#")]
-    assert lines == ["--index-url https://download.pytorch.org/whl/cpu", lines[1]]
-    assert re.fullmatch(r"torch==[\d.]+\+cpu", lines[1])
+    for name in ["requirements-torch.in", "requirements-torch.txt"]:
+        lines = [
+            ln.strip()
+            for ln in (ROOT / name).read_text().splitlines()
+            if ln.strip() and not ln.lstrip().startswith("#")
+        ]
+        assert lines[0] == "--index-url https://download.pytorch.org/whl/cpu", name
+        assert re.fullmatch(r"torch==[\d.]+\+cpu( \\)?", lines[1]), name
+    assert all(ln.startswith("--hash=sha256:") for ln in lines[2:]), lines
