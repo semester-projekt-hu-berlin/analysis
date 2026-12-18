@@ -612,7 +612,7 @@ def _run(fs, budget, limit, batch, ner_backend, sentiment_key, use_wikidata, max
                 pre.append(new_entity_write(e))
                 entity_docs[e.id] = {**e.metadata(), **ZERO_STATS}
                 fresh_entities.append(e)
-            pre += registry_add_writes(fresh_entities)
+            pre += registry_add_writes(fresh_entities, registry.store_layout)
         groups: list[list[Write]] = []  # one atomic group per comment: its mentions + its flags
         batch_pairs: set[tuple[str, str]] = set()
         ts = now()

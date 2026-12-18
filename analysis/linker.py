@@ -262,6 +262,7 @@ class Registry:
         self.alias_entries: dict[tuple[str, str], list[tuple[str, str]]] = {}
         self._compiled = False
         self._name_word_cache: dict[str, set[str]] = {}
+        self.store_layout = None  # registry_store.Layout of meta/registry, set by load_registry
         alias_specs = alias_specs or {}
         for e in entities:
             self.add(e, alias_specs.get(e.id))

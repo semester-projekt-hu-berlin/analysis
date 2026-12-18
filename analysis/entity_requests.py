@@ -96,6 +96,7 @@ def process_entity_requests(fs: Firestore, client: WikidataClient | None = None,
     ts = datetime.now(UTC)
     writes: list[Write] = []
     done = failed = 0
+    layout = None  # of meta/registry, read when the first entity is added
     for r, qid in zip(reqs, qids, strict=True):
         status, reason, eid = "failed", "", None
         if qid in by_qid:
@@ -116,9 +117,10 @@ def process_entity_requests(fs: Firestore, client: WikidataClient | None = None,
                         {**ent.metadata(), **ZERO_STATS, "updatedAt": ts},
                     )
                 )
-                from .registry_store import registry_add_writes
+                from .registry_store import read_layout, registry_add_writes
 
-                writes += registry_add_writes([ent])  # so runs link it without scanning all entities
+                layout = layout or read_layout(fs)
+                writes += registry_add_writes([ent], layout)  # so runs link it without scanning all entities
                 status, reason, eid = "done", "", ent.id
         done += status == "done"
         failed += status == "failed"

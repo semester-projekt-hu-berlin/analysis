@@ -712,6 +712,8 @@ product links correct (two links inside URLs in the first sample led to the URL 
 
 * The registry comes from the two entity files plus one compact doc, `meta/registry`, which
   holds the Firestore-only entities (Wikidata fallback, entity requests). `seed` rebuilds it.
+  New entities are merged into its last chunk; when that is full they start `meta/registry_<n>`,
+  so no registry doc reaches Firestore's 1 MiB limit.
 * Aggregation reads only the entity docs listed in `meta/active` (entities whose windows,
   relative sentiment or peers can still change) plus the docs the batch touches.
 * The number of entities with mentions is a count query.
