@@ -155,8 +155,8 @@ jobs:
             requirements*.txt
 
       # dispatch inputs reach the shell as environment variables, never as interpolated script text.
-      # Hashed locks (scripts/lock_requirements.sh), then the pinned CPU-only torch without its deps
-      # (they are in the locks).
+      # Hashed locks (scripts/lock_requirements.sh), then the pinned, hashed CPU-only torch without its
+      # deps (they are in the locks).
       - name: Install (CPU-only torch)
         env:
           NER: ${{ inputs.ner || 'bert' }}
@@ -165,7 +165,7 @@ jobs:
           lock=requirements.txt
           if [ "$NER" = "flair" ]; then lock=requirements-flair.txt; fi
           pip install --require-hashes --no-deps -r "$lock"
-          pip install --no-deps -r requirements-torch.txt
+          pip install --require-hashes --no-deps -r requirements-torch.txt
 
       # Model weights (also the fine-tuned sentiment model from its release, .hf-cache/meinungspuls) and
       # their ONNX exports (.hf-cache/onnx, written on the first run with a new key). A cache is
