@@ -373,6 +373,19 @@ def test_request_cap_and_token_counts(world):
     assert ev.Config().llm_max_requests >= 20  # a month of backfill fits, a runaway loop does not
 
 
+def test_output_token_cap(world, caplog):
+    fs, entity_docs = world
+    llm = FakeLLM(gta_answer)  # every answer bills 1 output token
+    cfg = replace(CFG, llm_batch=1, llm_max_output_tokens=1)
+    with caplog.at_level("INFO", logger=ev.log.name):
+        out = ev.process(fs, entity_docs, day(1), TODAY, cfg=cfg, providers=[provider(llm)])
+    assert len(llm.requests) == 1 and out["llm"]["llmRequests"] == 1
+    assert out["llm"]["outputTokens"] == 1
+    assert out["llm"]["llm"] == 1 and out["llm"]["extractive"] + out["llm"]["none"] >= 1  # the rest falls back
+    assert "output tokens in this run (cap)" in caplog.text
+    assert "1 LLM requests, 1 input / 1 output tokens" in caplog.text
+
+
 def test_spike_declined_without_entity_in_headline_gives_no_event(world):
     fs, entity_docs = world
     fs.docs["articles/a1"]["title"] = "Agenturmeldung zum Wochenende ohne Namen"

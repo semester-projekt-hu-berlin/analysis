@@ -93,6 +93,7 @@ class Config:
     llm_batch: int = 6  # candidates per LLM request
     llm_seconds: float = 240.0  # all LLM calls of one run together
     llm_max_requests: int = 40  # hard cap per run (cost); a run needs 1-2, the backfill of a month ~15
+    llm_max_output_tokens: int = 100_000  # billed output tokens (thinking included) per run, hard cap (cost)
 
     @classmethod
     def from_env(cls) -> Config:
@@ -112,6 +113,7 @@ class Config:
             ("llm_batch", int),
             ("llm_seconds", float),
             ("llm_max_requests", int),
+            ("llm_max_output_tokens", int),
         ):
             setattr(c, f, typ(_env_num(f"EVENTS_{f.upper()}", getattr(c, f))))
         c.data_since = _env("EVENTS_DATA_SINCE", c.data_since)
@@ -661,6 +663,10 @@ def explain(groups: list[Group], providers: list[ClaudeProvider], names: dict[st
             if stats["llmRequests"] >= cfg.llm_max_requests:
                 log.warning("events: %d LLM requests in this run (cap), the rest is extractive", cfg.llm_max_requests)
                 break
+            used_out = sum(q.tokens[1] - t[1] for q, t in zip(providers, tokens0, strict=True))
+            if used_out >= cfg.llm_max_output_tokens:
+                log.warning("events: %d LLM output tokens in this run (cap), the rest is extractive", used_out)
+                break
             stats["llmRequests"] += 1
             try:
                 text = p.complete(SYSTEM_PROMPT, build_request(batch, {k: v[0] for k, v in names.items() if v}))
@@ -705,6 +711,12 @@ def explain(groups: list[Group], providers: list[ClaudeProvider], names: dict[st
             stats["none"] += 1
     stats["inputTokens"] = sum(p.tokens[0] - t[0] for p, t in zip(providers, tokens0, strict=True))
     stats["outputTokens"] = sum(p.tokens[1] - t[1] for p, t in zip(providers, tokens0, strict=True))
+    log.info(
+        "events: %d LLM requests, %d input / %d output tokens",
+        stats["llmRequests"],
+        stats["inputTokens"],
+        stats["outputTokens"],
+    )
     return stats
 
 
