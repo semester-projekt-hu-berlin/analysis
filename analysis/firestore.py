@@ -221,7 +221,7 @@ def load_credentials():
             info = json.load(f)
         if info.get("type") == "external_account":
             # Workload Identity Federation: the file google-github-actions/auth writes (GitHub OIDC token ->
-            # STS -> service account impersonation), see "Keyless auth (optional)" in the README
+            # STS -> service account impersonation), see "Keyless auth" in the README
             from google.auth import identity_pool
 
             return identity_pool.Credentials.from_info(info, scopes=SCOPES)
