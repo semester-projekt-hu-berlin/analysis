@@ -983,7 +983,8 @@ contain entity names, counts and headlines only (`tests/test_events.py` checks i
   (`low` picked a wrong headline now and then) and structured outputs (`output_config.format`, schema
   `RESULTS_SCHEMA`), so the answer is always parseable JSON of the right shape; no `temperature` (current
   models reject it). 6 candidates go into one request: a run needs 1–2 requests, the backfill of a month ~15,
-  a few cents in all; `EVENTS_LLM_MAX_REQUESTS`=40 caps the requests of one run, and the run log reports
+  a few cents in all; `EVENTS_LLM_MAX_REQUESTS`=40 caps the requests of one run, `EVENTS_LLM_MAX_OUTPUT_TOKENS`=100000 its billed
+  output tokens (thinking included; the rest is extractive), and the run log reports
   `inputTokens`/`outputTokens`. `EVENTS_LLM_PROVIDERS=none` switches it off; without the secret nothing is
   asked. Before: GitHub Models (retired 30 Jul 2026, answers every request with a plain `OK`), then Gemini
   through its OpenAI-compatible endpoint (prepaid credit used up, HTTP 402, 26 Nov 2026).
