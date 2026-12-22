@@ -206,3 +206,29 @@ jobs:
         with:
           path: .cache
           key: wikidata-${{ hashFiles('.cache/**') }}
+
+  # A failed run opens one GitHub issue (or comments on the open one), so a stopped pipeline is noticed the
+  # same day. The repository is public: the issue holds the run link only, never log output.
+  alert:
+    needs: analyze
+    if: ${{ always() && needs.analyze.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: "Analysis run failed"
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="The analysis failed: $RUN_URL. Close this issue once a run succeeds again."
+          number=$(gh issue list --state open --author "app/github-actions" --limit 100 --json number,title \
+            --jq "[.[] | select(.title == \"$TITLE\") | .number] | first // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$TITLE" --body "$body"
+          fi

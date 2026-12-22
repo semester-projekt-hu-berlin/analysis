@@ -896,6 +896,9 @@ API (`GET /internal/cron/dispatch/analyze`, see `deploy/setup-gcp.sh` in the `ap
 (`actions: read`) skips a scheduled run when a successful or still queued/running analysis was created since one
 hour before its slot, and drops duplicate cron deliveries (another run within 3 h). Manual runs are never skipped.
 
+**Failure alert.** When the analysis job fails, the `alert` job in `analyze.yml` opens the issue "Analysis run failed"
+with the run link, or comments on it while it is still open. Close it once a run succeeds again.
+
 ## Keyless auth
 
 The workflows authenticate without a long-lived JSON key: GitHub's OIDC token is exchanged through Workload Identity
