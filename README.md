@@ -903,7 +903,7 @@ with the run link, or comments on it while it is still open. Close it once a run
 
 The workflows authenticate without a long-lived JSON key: GitHub's OIDC token is exchanged through Workload Identity
 Federation for a short-lived token of a service account that may only use Firestore. Each Firestore job first checks
-the repository variables `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` (it fails when one is missing), then runs
+the repository variables `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` (it fails when one is missing) and, only after all `pip install` steps, runs
 `google-github-actions/auth`, which writes an `external_account` credentials file (`GOOGLE_APPLICATION_CREDENTIALS`,
 read by `load_credentials()` in `analysis/firestore.py`). There is no fallback to the old `FIREBASE_SERVICE_ACCOUNT`
 secret. One-time setup
