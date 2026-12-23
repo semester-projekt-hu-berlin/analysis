@@ -72,3 +72,43 @@ def test_loaders_pass_the_pinned_revision(fake_transformers):
         ("tokenizer", nli, sentiment.REVISIONS[nli]),
         ("model", nli, sentiment.REVISIONS[nli]),
     ]
+
+
+@pytest.fixture
+def fake_flair(monkeypatch):
+    """Stand-in `flair` and `huggingface_hub` modules that record the download and the load."""
+    calls = []
+
+    def hf_hub_download(repo_id, filename, revision=None):
+        calls.append(("download", repo_id, filename, revision))
+        return f"/hub/{repo_id}/{revision}/{filename}"
+
+    class SequenceTagger:
+        @staticmethod
+        def load(path):
+            calls.append(("load", path))
+            return object()
+
+    hub = types.ModuleType("huggingface_hub")
+    hub.hf_hub_download = hf_hub_download
+    models = types.ModuleType("flair.models")
+    models.SequenceTagger = SequenceTagger
+    monkeypatch.setitem(sys.modules, "huggingface_hub", hub)
+    monkeypatch.setitem(sys.modules, "flair", types.ModuleType("flair"))
+    monkeypatch.setitem(sys.modules, "flair.models", models)
+    return calls
+
+
+def test_flair_loads_the_file_fetched_at_the_pinned_commit(fake_flair, monkeypatch):
+    rev = "0123456789abcdef0123456789abcdef01234567"
+    monkeypatch.setitem(ner.REVISIONS, ner.FLAIR_NER_MODEL, rev)
+    ner.FlairNer()
+    path = f"/hub/{ner.FLAIR_NER_MODEL}/{rev}/{ner.FLAIR_NER_FILE}"
+    assert fake_flair == [("download", ner.FLAIR_NER_MODEL, ner.FLAIR_NER_FILE, rev), ("load", path)]
+
+
+def test_flair_refuses_to_load_without_a_pinned_commit(fake_flair, monkeypatch):
+    monkeypatch.delitem(ner.REVISIONS, ner.FLAIR_NER_MODEL, raising=False)
+    with pytest.raises(RuntimeError, match="no pinned Hugging Face commit"):
+        ner.FlairNer()
+    assert fake_flair == []

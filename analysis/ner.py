@@ -17,6 +17,15 @@ log = logging.getLogger(__name__)
 
 Span = tuple[int, int, str, float]
 
+BERT_NER_MODEL = "domischwimmbeck/bert-base-german-cased-fine-tuned-ner"
+FLAIR_NER_MODEL = "flair/ner-german"
+FLAIR_NER_FILE = "pytorch_model.bin"
+# Hugging Face commit of each model, so a change on the Hub cannot reach the runs unnoticed (the BERT repo is
+# now schwimmbeck/…; the Hub redirects the old name). Change on purpose, together with the model cache
+# key in .github/workflows/analyze.yml. FLAIR_NER_MODEL has no verified commit yet, so `--ner flair`
+# refuses to load until one is added here.
+REVISIONS = {BERT_NER_MODEL: "754708b8dbd7ce046136cdd7e25796d16778fd93"}
+
 
 class NoNer:
     name = "none"
@@ -30,11 +39,16 @@ class FlairNer:
     name = "flair"
     version = "flair-ner-german@1"
 
-    def __init__(self, model: str = "flair/ner-german", batch_size: int = 32):
+    def __init__(self, model: str = FLAIR_NER_MODEL, batch_size: int = 32):
+        # The weights are a pickle: fetch them only at a pinned commit, never at whatever `main` is today.
+        revision = REVISIONS.get(model)
+        if revision is None:
+            raise RuntimeError(f"no pinned Hugging Face commit for {model}: add it to REVISIONS in analysis/ner.py")
         from flair.models import SequenceTagger
+        from huggingface_hub import hf_hub_download
 
         t = time.time()
-        self.tagger = SequenceTagger.load(model)
+        self.tagger = SequenceTagger.load(hf_hub_download(model, FLAIR_NER_FILE, revision=revision))
         self.batch_size = batch_size
         log.info("loaded NER %s in %.1fs", model, time.time() - t)
 
@@ -52,13 +66,6 @@ class FlairNer:
                 continue
             out.append([(sp.start_position, sp.end_position, sp.tag, float(sp.score)) for sp in o.get_spans("ner")])
         return out
-
-
-BERT_NER_MODEL = "domischwimmbeck/bert-base-german-cased-fine-tuned-ner"
-# Hugging Face commit of each model, so a change on the Hub cannot reach the runs unnoticed (the repo is
-# now schwimmbeck/…; the Hub redirects the old name). Change on purpose, together with the model cache
-# key in .github/workflows/analyze.yml.
-REVISIONS = {BERT_NER_MODEL: "754708b8dbd7ce046136cdd7e25796d16778fd93"}
 
 
 class BertNer:

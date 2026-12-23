@@ -887,7 +887,8 @@ pinned in `requirements-torch.txt` (CPU index, installed with `--no-deps`; its d
 change on the Hub cannot reach the runs unnoticed; when changing one, also bump the model cache key in
 `analyze.yml`. The BERT NER repo has moved to `schwimmbeck/bert-base-german-cased-fine-tuned-ner`; the Hub
 redirects the old id, which is kept so the cached weights and ONNX export stay valid. Flair's `flair/ner-german`
-(`--ner flair`, not the default) is still loaded from `main`.
+(`--ner flair`, not the default) is a pickle, so it is only fetched with `hf_hub_download` at its `REVISIONS` commit;
+none is recorded yet, so `--ner flair` refuses to load until a verified commit is added (and the cache key bumped).
 
 **Triggering.** GitHub's `schedule` started runs 4–6 h late (or not for hours), so `analyze.yml` is started by
 Cloud Scheduler (job `meinungspuls-analyze` in the GCP project `meinungspuls-hu`, 05:30 / 17:30 UTC), which calls the
