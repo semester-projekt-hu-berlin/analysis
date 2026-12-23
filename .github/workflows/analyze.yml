@@ -138,12 +138,6 @@ jobs:
             exit 1
           fi
 
-      - name: Authenticate to Google Cloud (Workload Identity Federation)
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
-        with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -185,6 +179,13 @@ jobs:
           path: .cache
           key: wikidata-latest # never saved: always falls back to the newest wikidata-<hash> entry
           restore-keys: wikidata-
+
+      # after all installs, so install-time code never sees the credentials file
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
       # the run ends with the automatic events of yesterday and today (README, "Automatic events"),
       # explained by Claude when the secret EVENTS_LLM_API_KEY is set
