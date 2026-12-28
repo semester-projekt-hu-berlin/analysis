@@ -15,7 +15,7 @@ import random
 import time
 from collections import Counter
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -25,6 +25,12 @@ PROJECT_ID = "meinungspuls-hu"
 DATABASE = "(default)"
 SCOPES = ["https://www.googleapis.com/auth/datastore"]
 MAX_WRITES_PER_COMMIT = 500
+# a commit that failed with one of these may still have been applied on the server
+AMBIGUOUS_STATUS = (500, 502, 503, 504)
+
+
+class AmbiguousCommitError(RuntimeError):
+    """The commit may or may not have been applied (network error or 5xx)."""
 
 
 # --------------------------------------------------------------------------- values
@@ -244,17 +250,23 @@ class Firestore(OpStats):
         self._init_ops()
 
     # ---- low level
-    def _post(self, url: str, body: dict, retries: int = 10) -> Any:
+    def _post(self, url: str, body: dict, retries: int = 10, retry_ambiguous: bool = True) -> Any:
+        """`retry_ambiguous=False`: raise AmbiguousCommitError on a network error or 5xx instead of
+        retrying (only 429, which is never applied, is retried)."""
         for attempt in range(retries):
             try:
                 r = self.session.post(url, json=body, timeout=120)
             except Exception as e:  # network errors
+                if not retry_ambiguous:
+                    raise AmbiguousCommitError(f"Firestore network error: {e}") from e
                 if attempt == retries - 1:
                     raise
                 log.warning("firestore network error %s, retrying", e)
             else:
                 if r.status_code < 300:
                     return r.json()
+                if not retry_ambiguous and r.status_code in AMBIGUOUS_STATUS:
+                    raise AmbiguousCommitError(f"Firestore {r.status_code}: {r.text[:500]}")
                 if r.status_code not in (429, 500, 502, 503, 504) or attempt == retries - 1:
                     raise RuntimeError(f"Firestore {r.status_code}: {r.text[:500]}")
                 log.warning("firestore %s, retrying", r.status_code)
@@ -458,5 +470,52 @@ class Firestore(OpStats):
             return
         if len(writes) > MAX_WRITES_PER_COMMIT:
             raise ValueError("too many writes for one atomic commit")
-        self._post(f"{self.base}:commit", {"writes": [w.to_json(self.root) for w in writes]}, retries=retries)
+        if any(w.increments for w in writes):
+            self._commit_increments(writes, retries)
+        else:
+            self._post(f"{self.base}:commit", {"writes": [w.to_json(self.root) for w in writes]}, retries=retries)
         self._count_writes(writes)
+
+    def _commit_increments(self, writes: list[Write], retries: int) -> None:
+        """Commit writes with increment transforms so that a retry never applies them twice.
+
+        Each incremented document without its own updateTime precondition gets one (read just
+        before), so a retry of a commit that was applied fails instead of incrementing again.
+        After an ambiguous failure the documents are re-read: a changed updateTime means the
+        commit went through (commits are atomic). A concurrent writer in that window would be
+        taken for our commit (the increment is lost rather than doubled; recounts correct it).
+        If the caller set no preconditions, a conflict with a concurrent writer is retried with
+        fresh updateTimes (increments commute); otherwise it is raised for the caller to handle.
+        """
+        url = f"{self.base}:commit"
+        own_preconditions = any(w.update_time is not None or w.exists is not None for w in writes)
+        for attempt in range(retries):
+            guard = [w.path for w in writes if w.increments and w.update_time is None]
+            seen = {p: (d.update_time if d else None) for p, d in self.batch_get(guard).items()}
+            guarded = [
+                w
+                if w.path not in seen or (seen[w.path] is None and w.exists is True)  # must fail as asked
+                else replace(w, update_time=seen[w.path], exists=False if seen[w.path] is None else None)
+                for w in writes
+            ]
+            body = {"writes": [w.to_json(self.root) for w in guarded]}
+            for _ in range(retries):
+                try:
+                    self._post(url, body, retries=retries, retry_ambiguous=False)
+                    return
+                except AmbiguousCommitError as e:
+                    now = {p: (d.update_time if d else None) for p, d in self.batch_get(guard).items()}
+                    if now != seen:
+                        log.warning("firestore commit applied despite %s, not retrying", e)
+                        return
+                    log.warning("firestore commit not applied (%s), retrying", e)
+                    time.sleep(1 + random.random())
+                except RuntimeError as e:
+                    conflict = any(k in str(e) for k in ("FAILED_PRECONDITION", "ALREADY_EXISTS", "409"))
+                    if not conflict or own_preconditions or attempt == retries - 1:
+                        raise
+                    log.warning("incremented document changed concurrently, re-reading")
+                    break
+            else:
+                raise AmbiguousCommitError("firestore commit still failing after retries")
+        raise RuntimeError("unreachable")
