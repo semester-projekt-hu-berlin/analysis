@@ -2,5 +2,5 @@
 # scripts/lock_requirements.sh.
 -r requirements-jobs.in
 pytest>=8
-ruff==0.17.7
+ruff==0.17.8
 wordfreq>=3.1  # scripts/generate_entities.py (common-word check for aliases)
